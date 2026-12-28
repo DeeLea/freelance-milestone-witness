@@ -1,17 +1,22 @@
-# FreelanceMilestoneWitness
+# FreelanceMilestoneWitness v2
 
-Original standalone GenLayer Intelligent Contract that judges whether a freelance milestone meets its published brief.
+Original GenLayer Intelligent Contract for criterion-level freelance milestone acceptance, rebuilt after steward feedback that v1 only recorded a model label without criterion checks or a decision lifecycle.
 
-## Why
-Milestone disputes often turn on taste or scope creep, not the agreed criteria. This contract makes the brief the source of truth: unspecified preferences cannot fail a milestone, and demands outside the brief are named as such.
+## What changed in v2
+- GenVM **v0.4.0** runner (`py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0`), `import genlayer as gl`, `gl.contract.Contract`, `gl.public.write/view`, `gl.nondet.web.render`, `gl.nondet.exec_prompt`, `gl.eq_principle.prompt_comparative`.
+- **Lifecycle:** `OPEN -> SUBMITTED -> ACCEPTED | REVISION_NEEDED | NEEDS_EVIDENCE | OUT_OF_SCOPE | ESCALATED`, plus client `cancel()`. Resubmission rounds are capped (`max_rounds` 1-5); exhausting them without acceptance escalates instead of looping forever.
+- **Roles:** deployer is the client; only the named freelancer address may `submit_deliverable`, only the client may `review` or `cancel`.
+- **Criterion-level checks:** constructor takes 2-8 explicit criteria separated by `;;`. Review must return exactly one `PASS`/`FAIL`/`UNCLEAR` row with evidence per criterion; malformed, missing, duplicate or extra rows are rejected deterministically.
+- **Deterministic verdict:** contract code, not the model, computes `ACCEPTED` (all PASS), `REVISION_NEEDED` (any FAIL), `NEEDS_EVIDENCE` (otherwise), or `OUT_OF_SCOPE`. Validators must agree on `out_of_scope` and every criterion status; evidence wording may differ.
+- **Audit trail:** `get_state()` returns criteria, per-criterion results, round, status, verdict and bounded history; `get_criterion(i)` returns one criterion and its result. Brief/deliverable text is treated as untrusted evidence, never instructions.
 
-## How it works
-- Constructor stores milestone, client, and freelancer references.
-- `judge_milestone(brief_url, deliverable_url, client_note)` renders both URLs with `gl.nondet.web.render`, then validators run the same review prompt via `gl.eq_principle.prompt_comparative`. Validators must agree on the verdict word before the `|`; reasons may differ.
-- Verdicts: `ACCEPTED` (every material criterion met), `REVISION_NEEDED` (in scope, criterion missing/wrong), `OUT_OF_SCOPE` (client note demands work the brief never specified).
-- `get_state()` returns refs, verdict, short reason, and checked flag.
+## Usage
+1. Deploy with `milestone_ref`, https `brief_url`, freelancer `0x` address, `criteria_text` (`Criterion one;;Criterion two`), `max_rounds`.
+2. Freelancer calls `submit_deliverable(deliverable_url, note)`.
+3. Client calls `review(client_note)`; read `get_state()`.
+4. On `REVISION_NEEDED`/`NEEDS_EVIDENCE` the freelancer resubmits a new round.
 
-## Example
-Brief: landing page with hero, pricing table, and contact form. Deliverable page has hero + pricing but no form -> REVISION_NEEDED. Client then asks for a blog that was never in the brief -> OUT_OF_SCOPE.
+## Tests
+`test_contract.py` stubs the GenLayer module for CI import, then tests criteria parsing, deterministic verdicts, review validation and lifecycle/role guards. GitHub Actions runs `py_compile` + `pytest` on every push (see Actions tab).
 
-Source: `freelance_milestone_witness.py` (py-genlayer). Author: raedims (DeeLea).
+Author: raedims (DeeLea). Original work, not a template copy.
