@@ -8,7 +8,7 @@ def _deco(fn): return fn
 gl.public = types.SimpleNamespace(write=_deco, view=_deco)
 gl.message = types.SimpleNamespace(sender_address='0x1111111111111111111111111111111111111111')
 gl.nondet = types.SimpleNamespace()
-gl.eq_principle = types.SimpleNamespace()
+gl.eq_principle = types.SimpleNamespace(); gl.u32 = int
 sys.modules['genlayer'] = gl
 import freelance_milestone_witness as m
 
