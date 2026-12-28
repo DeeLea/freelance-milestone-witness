@@ -2,10 +2,9 @@
 # { "Depends": "py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0" }
 import genlayer as gl
 import json
-import typing
 
 
-def parse_criteria(criteria_text: str) -> list:
+def parse_criteria(criteria_text):
     parts = [p.strip() for p in criteria_text.split(';;')]
     parts = [p for p in parts if p]
     if len(parts) < 2 or len(parts) > 8:
@@ -16,7 +15,7 @@ def parse_criteria(criteria_text: str) -> list:
     return parts
 
 
-def verdict_from_statuses(statuses: list, out_of_scope: bool) -> str:
+def verdict_from_statuses(statuses, out_of_scope):
     if out_of_scope:
         return 'OUT_OF_SCOPE'
     if statuses and all(s == 'PASS' for s in statuses):
@@ -26,7 +25,7 @@ def verdict_from_statuses(statuses: list, out_of_scope: bool) -> str:
     return 'NEEDS_EVIDENCE'
 
 
-def validate_review(raw: str, expected: int) -> dict:
+def validate_review(raw, expected):
     data = json.loads(raw)
     rows = data.get('criteria')
     if not isinstance(rows, list) or len(rows) != expected:
@@ -53,36 +52,36 @@ class FreelanceMilestoneWitness(gl.contract.Contract):
     client: str
     freelancer: str
     criteria_text: str
-    criteria_count: int
-    max_rounds: int
+    criteria_count: gl.u32
+    max_rounds: gl.u32
     status: str
     verdict: str
     reason: str
-    round: int
+    round: gl.u32
     deliverable_url: str
     deliverable_note: str
     criterion_results: str
     history: str
 
-    def __init__(self, milestone_ref: str, brief_url: str, freelancer: str, criteria_text: str, max_rounds: int):
+    def __init__(self, milestone_ref: str, brief_url: str, freelancer: str, criteria_text: str, max_rounds: gl.u32):
         criteria = parse_criteria(criteria_text)
         if not brief_url.startswith('https://'):
             raise ValueError('brief_url must be https')
         if len(freelancer) != 42 or not freelancer.startswith('0x'):
             raise ValueError('freelancer must be a 0x address')
-        if max_rounds < 1 or max_rounds > 5:
+        if int(max_rounds) < 1 or int(max_rounds) > 5:
             raise ValueError('max_rounds must be 1 to 5')
         self.milestone_ref = milestone_ref[:120]
         self.brief_url = brief_url[:500]
         self.client = str(gl.message.sender_address).lower()
         self.freelancer = freelancer.lower()
         self.criteria_text = ';;'.join(criteria)
-        self.criteria_count = len(criteria)
-        self.max_rounds = int(max_rounds)
+        self.criteria_count = gl.u32(len(criteria))
+        self.max_rounds = gl.u32(int(max_rounds))
         self.status = 'OPEN'
         self.verdict = 'UNCHECKED'
         self.reason = ''
-        self.round = 0
+        self.round = gl.u32(0)
         self.deliverable_url = ''
         self.deliverable_note = ''
         self.criterion_results = '[]'
@@ -93,7 +92,7 @@ class FreelanceMilestoneWitness(gl.contract.Contract):
 
     def _log(self, event: str) -> None:
         rows = json.loads(self.history)
-        rows.append({'event': event, 'round': self.round, 'status': self.status, 'verdict': self.verdict})
+        rows.append({'event': event, 'round': int(self.round), 'status': self.status, 'verdict': self.verdict})
         self.history = json.dumps(rows[-20:])
 
     @gl.public.write
@@ -102,11 +101,11 @@ class FreelanceMilestoneWitness(gl.contract.Contract):
             raise ValueError('only the freelancer may submit')
         if self.status not in ('OPEN', 'REVISION_NEEDED', 'NEEDS_EVIDENCE'):
             raise ValueError('milestone is not accepting submissions')
-        if self.round >= self.max_rounds:
+        if int(self.round) >= int(self.max_rounds):
             raise ValueError('maximum submission rounds reached')
         if not deliverable_url.startswith('https://'):
             raise ValueError('deliverable_url must be https')
-        self.round += 1
+        self.round = gl.u32(int(self.round) + 1)
         self.deliverable_url = deliverable_url[:500]
         self.deliverable_note = note[:500]
         self.criterion_results = '[]'
@@ -126,7 +125,7 @@ class FreelanceMilestoneWitness(gl.contract.Contract):
         brief_url = self.brief_url
         deliverable_url = self.deliverable_url
         note = self.deliverable_note
-        expected = self.criteria_count
+        expected = int(self.criteria_count)
         def judge() -> str:
             brief = gl.nondet.web.render(brief_url, mode='text')[:6000]
             deliverable = gl.nondet.web.render(deliverable_url, mode='text')[:6000]
@@ -144,7 +143,7 @@ class FreelanceMilestoneWitness(gl.contract.Contract):
         self.reason = review_data['summary']
         if self.verdict == 'ACCEPTED':
             self.status = 'ACCEPTED'
-        elif self.round >= self.max_rounds:
+        elif int(self.round) >= int(self.max_rounds):
             self.status = 'ESCALATED'
         else:
             self.status = self.verdict
@@ -161,13 +160,14 @@ class FreelanceMilestoneWitness(gl.contract.Contract):
 
     @gl.public.view
     def get_state(self) -> str:
-        return json.dumps({'milestone_ref': self.milestone_ref, 'brief_url': self.brief_url, 'client': self.client, 'freelancer': self.freelancer, 'criteria': parse_criteria(self.criteria_text), 'status': self.status, 'verdict': self.verdict, 'reason': self.reason, 'round': self.round, 'max_rounds': self.max_rounds, 'deliverable_url': self.deliverable_url, 'criterion_results': json.loads(self.criterion_results), 'history': json.loads(self.history)})
+        return json.dumps({'milestone_ref': self.milestone_ref, 'brief_url': self.brief_url, 'client': self.client, 'freelancer': self.freelancer, 'criteria': parse_criteria(self.criteria_text), 'status': self.status, 'verdict': self.verdict, 'reason': self.reason, 'round': int(self.round), 'max_rounds': int(self.max_rounds), 'deliverable_url': self.deliverable_url, 'criterion_results': json.loads(self.criterion_results), 'history': json.loads(self.history)})
 
     @gl.public.view
-    def get_criterion(self, index: int) -> str:
+    def get_criterion(self, index: gl.u32) -> str:
         criteria = parse_criteria(self.criteria_text)
-        if index < 1 or index > len(criteria):
+        idx = int(index)
+        if idx < 1 or idx > len(criteria):
             raise ValueError('criterion index out of range')
         results = json.loads(self.criterion_results)
-        result = results[index - 1] if len(results) >= index else None
-        return json.dumps({'index': index, 'criterion': criteria[index - 1], 'result': result})
+        result = results[idx - 1] if len(results) >= idx else None
+        return json.dumps({'index': idx, 'criterion': criteria[idx - 1], 'result': result})
